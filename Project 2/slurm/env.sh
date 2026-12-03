@@ -10,6 +10,7 @@ module load Anaconda3/2025.06-1
 
 # HuBERT is downloaded once by setup_env.job into this cache; jobs then never need the internet for it
 export HF_HOME="$PROJECT_DIR/.hf_cache"
+export PROJECT_DIR="$PROJECT_DIR/Project 2"   # project 2 code, results and logs live here
 export TOKENIZERS_PARALLELISM=false
 # W&B uploads live from the compute node (needs a one-time `wandb login` on the cluster, see README.md).
 # If uploads ever fail, submit with `sbatch --export=ALL,WANDB_MODE=offline ...` and `wandb sync` afterwards.

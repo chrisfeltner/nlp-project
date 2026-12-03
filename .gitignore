@@ -12,3 +12,8 @@ __pycache__/
 merged_embeddings_sampled.pkl
 *.pkl
 .DS_Store
+# Project 2 keeps its own results/ (same rule: only the score CSVs are tracked)
+Project 2/results/*
+!Project 2/results/*/
+Project 2/results/*/*
+!Project 2/results/*/*_scores.csv

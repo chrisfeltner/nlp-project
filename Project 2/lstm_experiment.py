@@ -433,7 +433,7 @@ def parse_args(argv=None):
     g = p.add_argument_group("experiment")
     g.add_argument("--name", default=None, help="results subfolder (default: built from the settings)")
     g.add_argument("--results-dir", default=str(REPO_ROOT / "results"))
-    g.add_argument("--data", default=str(REPO_ROOT / "Pickles" / "merged_sampled_no_embeddings.pkl"),
+    g.add_argument("--data", default=str(REPO_ROOT.parent / "Pickles" / "merged_sampled_no_embeddings.pkl"),
                    help="dataset pickle (made by drop_embeddings.py; the full pickle also works)")
     g.add_argument("--cache-dir", default=str(REPO_ROOT / ".cache"))
     g.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])

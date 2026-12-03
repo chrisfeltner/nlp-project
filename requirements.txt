@@ -22,3 +22,4 @@ optuna
 jax
 numpyro
 arviz
+peft
