@@ -12,8 +12,8 @@ import pandas as pd
 REPO_ROOT = Path(__file__).resolve().parent
 
 p = argparse.ArgumentParser()
-p.add_argument("--src", default=str(REPO_ROOT / "Pickles" / "merged_embeddings_sampled.pkl"))
-p.add_argument("--dst", default=str(REPO_ROOT / "Pickles" / "merged_sampled_no_embeddings.pkl"))
+p.add_argument("--src", default=str(REPO_ROOT.parent / "Pickles" / "merged_embeddings_sampled.pkl"))
+p.add_argument("--dst", default=str(REPO_ROOT.parent / "Pickles" / "merged_sampled_no_embeddings.pkl"))
 args = p.parse_args()
 
 if Path(args.dst).resolve() == Path(args.src).resolve():

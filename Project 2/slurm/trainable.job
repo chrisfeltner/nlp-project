@@ -15,7 +15,7 @@
 ##SBATCH --mail-user=YOUR_EMAIL   # remove one '#' and fill in to get e-mails
 
 set -o pipefail   # no -u: module scripts may use unset variables
-source "$HOME/nlp-project/slurm/env.sh"
+source "$HOME/nlp-project/Project 2/slurm/env.sh"
 source activate "$ENV_PATH"
 export HF_HUB_OFFLINE=1
 
