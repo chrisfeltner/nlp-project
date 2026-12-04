@@ -14,7 +14,7 @@ INPUT_PATH="project3_data/cross_validation_sets.pkl"
 
 echo "Activating environment"
 source slurm/env.sh
-conda activate "$ENV_PATH"
+source activate "$ENV_PATH"
 
 MODEL="qwen-0.5b-instruct"
 OUT="results/project3/model_selection"
