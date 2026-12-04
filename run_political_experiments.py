@@ -185,11 +185,11 @@ def main():
     ap.add_argument("--top_p", type=float, default=1.0)
     ap.add_argument("--device", type=str, default="cuda")
     ap.add_argument("--model_name", type=str, default="qwen-0.5b-instruct")
-    ap.add_argument("--input_path", type=str, default="./data/cross_validation_sets.pkl")  # <-- EDIT THIS PATH
+    ap.add_argument("--input_path", type=str, default="./project3_data/cross_validation_sets.pkl")
     ap.add_argument("--test_path", type=str, default=None,
                      help="If set, evaluate ONCE on this held-out test set instead of looping over CV folds. "
                           "Use only for the final before/after comparison -- never for model selection.")
-    ap.add_argument("--output_path", type=str, default="./results/political")
+    ap.add_argument("--output_path", type=str, default="./results/project3")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--adapter_path", type=str, default=None)
     ap.add_argument("--adapter_fold", type=int, default=0,
