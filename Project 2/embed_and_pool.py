@@ -1,5 +1,5 @@
 """
-LSTM sentence classifier (Left vs Right) on frozen or trainable HuBERT input embeddings.
+Embed-and-pool sentence classifier (Left vs Right) on frozen or trainable HuBERT input embeddings.
 
 Self-contained: data loading, tokenization, model, training loop, cross-validation and logging
 are all in this file (it does not use part2/clslib.py).
@@ -11,13 +11,13 @@ The data split matches Project 1, so cross-validation scores can be paired with 
 
 Examples (run from the repository root):
     # quick end-to-end check on 1% of the data
-    python lstm_experiment.py --smoke
+    python embed_and_pool.py --smoke
 
     # one configuration, 3 seeds x 5 folds, on all training rows
-    python lstm_experiment.py --name lstm_h128 --hidden 128
+    python embed_and_pool.py --name mean_pool
 
     # search-style run: 25% of the training rows, first fold of seed 0 only
-    python lstm_experiment.py --name search_h256 --hidden 256 --frac 0.25 --seeds 0 --only-folds 0
+    python embed_and_pool.py --name search_mean --frac 0.25 --seeds 0 --only-folds 0
 
 Outputs, under <results-dir>/<name>/:
     config.json                                  every setting of this experiment
@@ -53,7 +53,7 @@ import torch
 import torch.nn as nn
 from sklearn.metrics import accuracy_score, f1_score
 from sklearn.model_selection import train_test_split
-from torch.nn.utils.rnn import pack_padded_sequence, pad_sequence
+from torch.nn.utils.rnn import pad_sequence
 from torch.utils.data import DataLoader, Dataset
 
 REPO_ROOT = Path(__file__).resolve().parent
@@ -134,52 +134,30 @@ def hubert_embedding_matrix(model_name):
     return tokenizer, weights
 
 
-class LSTMClassifier(nn.Module):
-    """Embed -> (word dropout) -> LSTM -> pool -> MLP head -> log-probabilities."""
+class EmbedAndPoolClassifier(nn.Module):
+    """Masked token embeddings -> mean/sum pooling -> MLP head -> log-probabilities."""
 
-    def __init__(self, embedding_matrix, pad_id, num_classes, hidden_size=128, num_layers=1,
-                 bidirectional=False, pooling="last", word_dropout=0.0, dropout=0.0,
+    def __init__(self, embedding_matrix, pad_id, num_classes, pooling="mean", dropout=0.0,
                  head_sizes=(50, 50), freeze_embeddings=True):
         super().__init__()
         self.pad_id = pad_id
         self.pooling = pooling
-        self.word_dropout = word_dropout
-        # clone: from_pretrained uses the tensor as is, so training would otherwise change the shared table
-        # and the next fold/seed would start from this run's fine-tuned embeddings
+        # Keep each fold's trainable embedding table independent of the shared HuBERT weights.
         self.embedding = nn.Embedding.from_pretrained(embedding_matrix.clone(), freeze=freeze_embeddings,
                                                       padding_idx=pad_id)
-        self.lstm = nn.LSTM(
-            input_size=embedding_matrix.shape[1],
-            hidden_size=hidden_size,
-            num_layers=num_layers,
-            bidirectional=bidirectional,
-            dropout=dropout if num_layers > 1 else 0.0,  # between stacked LSTM layers
-            batch_first=True,
-        )
-        enc_dim = hidden_size * (2 if bidirectional else 1)
-        layers, in_dim = [], enc_dim
+        layers, in_dim = [], embedding_matrix.shape[1]
         for size in head_sizes:
             layers += [nn.Dropout(dropout), nn.Linear(in_dim, size), nn.Tanh()]
             in_dim = size
         layers += [nn.Dropout(dropout), nn.Linear(in_dim, num_classes), nn.LogSoftmax(dim=-1)]
         self.head = nn.Sequential(*layers)
 
-    def forward(self, x, lengths):
-        e = self.embedding(x)  # [batch, max_len, emb_dim]
+    def forward(self, x, lengths=None):
+        e = self.embedding(x)
         valid = x.ne(self.pad_id)
-        if self.training and self.word_dropout > 0:
-            # zero out whole word embeddings (not single coordinates), see Gal & Ghahramani (2016)
-            drop = (torch.rand(x.shape, device=x.device) < self.word_dropout) & valid
-            e = e.masked_fill(drop.unsqueeze(-1), 0.0)
-        packed = pack_padded_sequence(e, lengths.cpu(), batch_first=True, enforce_sorted=False)
-        output, (h_n, _) = self.lstm(packed)
-        if self.pooling == "last":
-            # final hidden state of the last layer (both directions if bidirectional)
-            h = torch.cat([h_n[-2], h_n[-1]], dim=-1) if self.lstm.bidirectional else h_n[-1]
-        else:  # mean over all time steps that are not padding
-            out, _ = nn.utils.rnn.pad_packed_sequence(output, batch_first=True, total_length=x.shape[1])
-            mask = valid.unsqueeze(-1).to(out.dtype)
-            h = (out * mask).sum(dim=1) / mask.sum(dim=1).clamp(min=1)
+        h = (e * valid.unsqueeze(-1)).sum(dim=1)
+        if self.pooling == "mean":
+            h = h / valid.sum(dim=1, keepdim=True).clamp_min(1)
         return self.head(h)
 
 
@@ -248,10 +226,9 @@ def load_model_pkl(path, device="cpu", embedding_matrix=None):
     cfg = obj["config"]
     if embedding_matrix is None:
         _, embedding_matrix = hubert_embedding_matrix(cfg["model_name"])
-    model = LSTMClassifier(
+    model = EmbedAndPoolClassifier(
         embedding_matrix, obj["pad_id"], len(obj["label_names"]),
-        hidden_size=cfg["hidden"], num_layers=cfg["layers"], bidirectional=cfg["bidirectional"],
-        pooling=cfg["pooling"], word_dropout=cfg["word_dropout"], dropout=cfg["dropout"],
+        pooling=cfg["pooling"], dropout=cfg["dropout"],
         head_sizes=cfg["head_sizes"], freeze_embeddings=cfg["freeze"],
     )
     load_trainable_state(model, {k: torch.from_numpy(v) for k, v in obj["state_dict"].items()})
@@ -322,10 +299,9 @@ def train_one(cfg, embedding_matrix, pad_id, num_classes, train_set, val_set, se
     val_loader = DataLoader(val_set, batch_size=cfg["eval_batch_size"], shuffle=False, collate_fn=collate,
                             num_workers=cfg["num_workers"])
 
-    model = LSTMClassifier(
+    model = EmbedAndPoolClassifier(
         embedding_matrix, pad_id, num_classes,
-        hidden_size=cfg["hidden"], num_layers=cfg["layers"], bidirectional=cfg["bidirectional"],
-        pooling=cfg["pooling"], word_dropout=cfg["word_dropout"], dropout=cfg["dropout"],
+        pooling=cfg["pooling"], dropout=cfg["dropout"],
         head_sizes=cfg["head_sizes"], freeze_embeddings=cfg["freeze"],
     ).to(device)
     optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad],
@@ -433,7 +409,7 @@ def parse_args(argv=None):
     g = p.add_argument_group("experiment")
     g.add_argument("--name", default=None, help="results subfolder (default: built from the settings)")
     g.add_argument("--results-dir", default=str(REPO_ROOT / "results"))
-    g.add_argument("--data", default=str(REPO_ROOT / "Pickles" / "merged_sampled_no_embeddings.pkl"),
+    g.add_argument("--data", default=str(REPO_ROOT.parent / "Pickles" / "merged_sampled_no_embeddings.pkl"),
                    help="dataset pickle (made by drop_embeddings.py; the full pickle also works)")
     g.add_argument("--cache-dir", default=str(REPO_ROOT / ".cache"))
     g.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
@@ -459,12 +435,8 @@ def parse_args(argv=None):
     m = p.add_argument_group("model")
     m.add_argument("--model-name", default="SZTAKI-HLT/hubert-base-cc")
     m.add_argument("--max-len", type=int, default=256, help="truncate sentences to this many subword pieces")
-    m.add_argument("--hidden", type=int, default=128)
-    m.add_argument("--layers", type=int, default=1)
-    m.add_argument("--bidirectional", action="store_true")
-    m.add_argument("--pooling", choices=["last", "mean"], default="last")
-    m.add_argument("--word-dropout", type=float, default=0.0)
-    m.add_argument("--dropout", type=float, default=0.0, help="dropout in the MLP head (and between LSTM layers)")
+    m.add_argument("--pooling", choices=["mean", "sum"], default="mean")
+    m.add_argument("--dropout", type=float, default=0.0, help="dropout in the MLP head")
     m.add_argument("--head-sizes", type=int, nargs="*", default=[50, 50])
     m.add_argument("--trainable", dest="freeze", action="store_false", help="fine-tune the embedding table")
 
@@ -482,8 +454,8 @@ def parse_args(argv=None):
         args.frac, args.seeds, args.folds, args.epochs, args.eval_test = 0.01, [0], 2, 2, True
         args.name = args.name or "smoke"
     if args.name is None:
-        args.name = (f"lstm_h{args.hidden}_l{args.layers}{'_bi' if args.bidirectional else ''}_{args.pooling}"
-                     f"_wd{args.word_dropout}_do{args.dropout}_lr{args.lr}_{'frozen' if args.freeze else 'trainable'}"
+        args.name = (f"embed_and_pool_{args.pooling}_do{args.dropout}_lr{args.lr}_"
+                     f"{'frozen' if args.freeze else 'trainable'}"
                      f"_frac{args.frac}")
     return args
 

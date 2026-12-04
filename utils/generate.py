@@ -5,7 +5,7 @@ import argparse
 import os
 import json
 import random
-from transformers import AutoTokenizer, AutoModelForCausalLM, set_seed
+from transformers import AutoTokenizer, AutoModelForCausalLM, AutoModelForMultimodalLM, set_seed
 from peft import PeftModel
 from tqdm import tqdm
 
@@ -32,6 +32,9 @@ class Generation:
             mid = "Qwen/Qwen2.5-0.5B-Instruct"
         elif model_name == "qwen-0.5b-instruct-ft-lora":
             mid = "Qwen/Qwen2.5-0.5B-Instruct"
+        elif model_name == "gemma-4-31b-it":
+            # ~62 GB in bf16: needs one 80 GB GPU. Image-text model; text-only use is fine.
+            mid = "google/gemma-4-31B-it"
         else:
             raise ValueError(f"Model {model_name} not found")
 
@@ -40,7 +43,10 @@ class Generation:
             base_model = AutoModelForCausalLM.from_pretrained(mid, **kwargs)
             model = PeftModel.from_pretrained(base_model, adapter_path)
             tokenizer = AutoTokenizer.from_pretrained(adapter_path)
-        else:       
+        elif model_name.startswith("gemma-4"):
+            tokenizer = AutoTokenizer.from_pretrained(mid)
+            model = AutoModelForMultimodalLM.from_pretrained(mid, **kwargs)
+        else:
             tokenizer = AutoTokenizer.from_pretrained(mid)
             model = AutoModelForCausalLM.from_pretrained(mid, **kwargs)
 
@@ -57,8 +63,9 @@ class Generation:
             {"role": "system", "content": instruction},
             {"role": "user", "content": f"Input: {question}\nAnswer:"},
         ]
+        # enable_thinking=False keeps Gemma 4 answering directly (its default; ignored by other templates)
         t = self.tokenizer.apply_chat_template(
-            messages, add_generation_prompt=True, tokenize=True
+            messages, add_generation_prompt=True, tokenize=True, enable_thinking=False
         )
         if isinstance(t, torch.Tensor):
             t = t.tolist()
@@ -187,7 +194,7 @@ if __name__ == "__main__":
     args.add_argument("--fold", type=int, default=None)
     args.add_argument("--instruction_type", type=str, default="0-shot", choices=["0-shot", "few-shot"])
     args.add_argument("--device", type=str, default="cuda")
-    args.add_argument("--model_name", type=str, default="qwen-0.5b-instruct", choices=["qwen-0.5b-instruct", "llama-3b-instruct", "qwen-0.5b-instruct-ft-lora"])
+    args.add_argument("--model_name", type=str, default="qwen-0.5b-instruct", choices=["qwen-0.5b-instruct", "llama-3b-instruct", "qwen-0.5b-instruct-ft-lora", "gemma-4-31b-it"])
     args.add_argument("--input_path", type=str, default="/home/eilia/nlp1/part3/data/cross_validation_sets.pkl")
     args.add_argument("--output_path", type=str, default="/home/eilia/nlp1/part3/predictions")
     args.add_argument("--seed", type=int, default=0)
