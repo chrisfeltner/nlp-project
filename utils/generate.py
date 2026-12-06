@@ -32,6 +32,9 @@ class Generation:
             mid = "Qwen/Qwen2.5-0.5B-Instruct"
         elif model_name == "qwen-0.5b-instruct-ft-lora":
             mid = "Qwen/Qwen2.5-0.5B-Instruct"
+        elif model_name == "puli-llumix-8b":
+            # Llama 3.1 8B Instruct continually pretrained on Hungarian; keeps the Llama 3.1 chat template
+            mid = "NYTK/PULI-LlumiX-Llama-3.1"
         elif model_name == "gemma-4-31b-it":
             # ~62 GB in bf16: needs one 80 GB GPU. Image-text model; text-only use is fine.
             mid = "google/gemma-4-31B-it"
@@ -194,7 +197,7 @@ if __name__ == "__main__":
     args.add_argument("--fold", type=int, default=None)
     args.add_argument("--instruction_type", type=str, default="0-shot", choices=["0-shot", "few-shot"])
     args.add_argument("--device", type=str, default="cuda")
-    args.add_argument("--model_name", type=str, default="qwen-0.5b-instruct", choices=["qwen-0.5b-instruct", "llama-3b-instruct", "qwen-0.5b-instruct-ft-lora", "gemma-4-31b-it"])
+    args.add_argument("--model_name", type=str, default="qwen-0.5b-instruct", choices=["qwen-0.5b-instruct", "llama-3b-instruct", "qwen-0.5b-instruct-ft-lora", "gemma-4-31b-it", "puli-llumix-8b"])
     args.add_argument("--input_path", type=str, default="/home/eilia/nlp1/part3/data/cross_validation_sets.pkl")
     args.add_argument("--output_path", type=str, default="/home/eilia/nlp1/part3/predictions")
     args.add_argument("--seed", type=int, default=0)
