@@ -17,3 +17,5 @@ Project 2/results/*
 !Project 2/results/*/
 Project 2/results/*/*
 !Project 2/results/*/*_scores.csv
+naplo/
+*.csv
