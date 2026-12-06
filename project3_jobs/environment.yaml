@@ -1,0 +1,21 @@
+# Conda environment for the Project 3 cluster jobs (run_political_experiments.py, utils/generate.py).
+# Versions match the laptop's .venv, where the code was tested. setup_puli.sh creates it:
+#   conda env create -p ~/envs/nlp-project3 -f environment.yaml   (from inside project3_jobs)
+name: nlp-project3
+channels:
+  - conda-forge
+dependencies:
+  - python=3.13
+  - pip
+  - pip:
+      - torch==2.15.0          # the Linux wheel from PyPI includes CUDA, for the A100
+      - transformers==5.25.1
+      - tokenizers==0.23.3
+      - safetensors==0.8.0
+      - huggingface-hub==2.5.0
+      - accelerate==1.16.0
+      - peft==0.22.0           # utils/generate.py imports it (LoRA adapters)
+      - numpy==2.5.5
+      - pandas==3.1.2
+      - scikit-learn==1.9.1
+      - tqdm==4.70.1
