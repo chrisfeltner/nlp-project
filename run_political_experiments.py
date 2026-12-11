@@ -164,7 +164,9 @@ def run_logprob(gen, texts, instruction, batch_size, letter_to_label):
         batch = texts[i : i + batch_size]
         input_ids, attention_mask = gen._batch_inputs(batch, instruction)
         with torch.inference_mode():
-            logits = gen.model(input_ids, attention_mask=attention_mask).logits[:, -1, :]
+            # logits_to_keep=1: only the last position is needed; full logits are batch x seq x vocab
+            # (128k vocab for Llama 3), which runs out of memory on long speeches with an 8B model
+            logits = gen.model(input_ids, attention_mask=attention_mask, logits_to_keep=1).logits[:, -1, :]
         for j in range(len(batch)):
             preds.append(letter_to_label["A"] if logits[j, a_id] > logits[j, b_id] else letter_to_label["B"])
     return preds, 0  # never invalid
