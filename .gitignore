@@ -17,5 +17,13 @@ Project 2/results/*
 !Project 2/results/*/
 Project 2/results/*/*
 !Project 2/results/*/*_scores.csv
-naplo/
+
+# Project 3 cluster job logs (keep the folder: Slurm needs it to exist before sbatch)
+project3_jobs/logs/*
+!project3_jobs/logs/.gitkeep
+project3_jobs/results/
+project3_jobs/.hf_cache/
+*.pdf
 *.csv
+*.txt
+naplo/
